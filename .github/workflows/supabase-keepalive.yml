@@ -10,12 +10,17 @@ name: Supabase Keep-Alive
 
 on:
   schedule:
-    # HER GUN 06:00 UTC (09:00 Istanbul). Gunluk cunku: (1) GitHub cron
-    # best-effort'tur, saatlerce gecikebilir/atlanabilir; (2) bir run fail
-    # ederse haftada-2 kez'de 7 gunluk bosluk acilabilir; (3) Supabase'in
-    # inactivity tespiti gun-bazli gecikmeli. Gunluk = surekli aktivite,
-    # tek run kacsa bile ertesi gun telafi. Public repo'da Actions bedava.
-    - cron: '0 6 * * *'
+    # GUNDE 3 KOSU (UTC). Neden: (1) Supabase "gunde birkac istek" bekliyor;
+    # gunde tek sorgu, baska trafigi olmayan projede pause'u onlemedi
+    # (2026-11); (2) GitHub cron best-effort'tur: 06:00 kosusu 9-18 saat gec
+    # basliyordu, atlanabilir de. Saat basi (dakika 0) en yuklu an oldugu icin
+    # dakikalar bilerek 0 DEGIL. Public repo'da Actions bedava.
+    # ANA kosu (hata -> kirmizi -> mail). Asagidaki KEEPALIVE_ALERT ifadesi bu
+    # cron metnine bakar: degistirirsen ORAYI da degistir.
+    - cron: '13 6 * * *'
+    # Ek kosular: aktivite + yedek. Hata LOG'a yazilir, mail atmaz.
+    - cron: '37 14 * * *'
+    - cron: '51 22 * * *'
   workflow_dispatch:
     inputs:
       force_heartbeat:
@@ -26,6 +31,11 @@ on:
 # Heartbeat adimi repo'ya commit/push edebilsin diye yazma izni.
 permissions:
   contents: write
+
+# Geciken kosular ust uste binmesin (heartbeat push'u yarismasin); sirayla.
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
 
 jobs:
   keepalive:
@@ -43,6 +53,8 @@ jobs:
           # Gecici olarak izlemeyi atlanacak projeler (virgulle ayrilmis
           # ref'ler). App ismi sizdirmamak icin secret'ta tutulur. Bos olabilir.
           KEEPALIVE_SKIP: ${{ secrets.KEEPALIVE_SKIP }}
+          # Mail yalniz ANA kosuda ve elle tetiklemede; ek kosular sessiz.
+          KEEPALIVE_ALERT: ${{ github.event_name != 'schedule' || github.event.schedule == '13 6 * * *' }}
         run: python3 .github/scripts/supabase-keepalive.py
 
       # GitHub PUBLIC repo'da scheduled workflow 60 gun repo COMMIT'i almazsa

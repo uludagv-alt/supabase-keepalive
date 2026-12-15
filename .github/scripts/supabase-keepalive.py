@@ -20,6 +20,16 @@ failed" mailini tetiklememeli. Bu yuzden: gecici kodlar birden cok GECISTE
 (pass) tekrar denenir; sadece tum gecislerden sonra hala basarisiz olan proje
 GERCEK sorun sayilir (exit 1 -> mail). Boylece mail sadece kalici problemde
 gelir, gurultu sifirlanir.
+
+TEK SORGU YETMEZ (2026-11 dersi): baska hic trafigi olmayan bir proje, gunde
+bir kez basarili (206) sorgu almasina ragmen "insufficient activity" ile pause
+edildi. Supabase'in olcusu: "typically a few user requests to the database
+each day". Bu yuzden (1) saglikli her hedefe ayni kosuda EXTRA_QUERIES kadar
+ek sorgu atilir, (2) workflow gunde 3 kez calisir. Proje basina gunde ~12 sorgu.
+
+KEEPALIVE_ALERT=false (gunun ek kosulari): hata LOG'a yazilir ama kosu yesil
+biter; mail yalniz gunluk ana kosuda ve elle tetiklemede gelir (gunde 3 mail
+yerine 1).
 """
 import json
 import os
@@ -50,6 +60,9 @@ TRANSIENT_CODES = {
 
 PASSES = 3          # toplam deneme gecisi sayisi
 PASS_WAIT = 15      # gecisler arasi bekleme (sn) — global blip'in gecmesi icin
+
+EXTRA_QUERIES = 3   # saglikli her hedefe ana sorgudan SONRA atilan ek sorgu
+EXTRA_WAIT = 3      # ek sorgu turlari arasi bekleme (sn)
 
 
 def count_query(url, key, table):
@@ -167,6 +180,20 @@ def main():
             print(f"FAIL  {label:4} (son HTTP {code})", flush=True)
             failures.append(label)
 
+    # Ek aktivite: saglikli her hedefe, calistigi bilinen tabloyla birkac sorgu
+    # daha. Bu turlarin sonucu saglik kararini DEGISTIRMEZ (karar yukarida
+    # verildi); amac yalnizca "gunde birkac istek" esigini gecmek.
+    healthy = [(targets[i - 1], results[i][1]) for i in sorted(results)
+               if results[i][0] is True]
+    extra_ok = 0
+    for _ in range(EXTRA_QUERIES):
+        time.sleep(EXTRA_WAIT)
+        for t, table in healthy:
+            if count_query(t["url"], t["key"], table) in ("200", "206"):
+                extra_ok += 1
+    print(f"Ek aktivite: {len(healthy)} proje x {EXTRA_QUERIES} sorgu, "
+          f"{extra_ok}/{len(healthy) * EXTRA_QUERIES} basarili", flush=True)
+
     print("")
     active = len(targets) - skipped
     if failures:
@@ -174,6 +201,10 @@ def main():
         # GERCEK problem (paused/restricted/yanlis key). Mail HAK EDILMIS.
         print(f"{len(failures)}/{active} aktif proje {PASSES} gecisten sonra hala "
               f"pinglenemedi: {failures}")
+        if os.environ.get("KEEPALIVE_ALERT", "true").strip().lower() == "false":
+            print("Sessiz kosu (KEEPALIVE_ALERT=false): mail tetiklenmiyor, "
+                  "gunluk ana kosu bildirir.")
+            return
         sys.exit(1)
     extra = f" ({skipped} proje atlandi)" if skipped else ""
     print(f"Tum {active} aktif proje canli tutuldu (gercek DB sorgusu).{extra}")
