@@ -15,10 +15,12 @@ on:
     # (2026-11); (2) GitHub cron best-effort'tur: 06:00 kosusu 9-18 saat gec
     # basliyordu, atlanabilir de. Saat basi (dakika 0) en yuklu an oldugu icin
     # dakikalar bilerek 0 DEGIL. Public repo'da Actions bedava.
-    # ANA kosu (hata -> kirmizi -> mail). Asagidaki KEEPALIVE_ALERT ifadesi bu
-    # cron metnine bakar: degistirirsen ORAYI da degistir.
+    # ANA kosu (hata -> kirmizi -> mail).
     - cron: '13 6 * * *'
-    # Ek kosular: aktivite + yedek. Hata LOG'a yazilir, mail atmaz.
+    # Ek kosular: aktivite + yedek. Hata LOG'a yazilir, mail atmaz. Asagidaki
+    # KEEPALIVE_ALERT ifadesi BU IKI cron metnine bakar: degistirirsen ORAYI
+    # da degistir. Eslesmeyen her kosu SESLI calisir (guvenli taraf: yanlis
+    # yazim sessizlige degil, fazla maile yol acar).
     - cron: '37 14 * * *'
     - cron: '51 22 * * *'
   workflow_dispatch:
@@ -53,8 +55,9 @@ jobs:
           # Gecici olarak izlemeyi atlanacak projeler (virgulle ayrilmis
           # ref'ler). App ismi sizdirmamak icin secret'ta tutulur. Bos olabilir.
           KEEPALIVE_SKIP: ${{ secrets.KEEPALIVE_SKIP }}
-          # Mail yalniz ANA kosuda ve elle tetiklemede; ek kosular sessiz.
-          KEEPALIVE_ALERT: ${{ github.event_name != 'schedule' || github.event.schedule == '13 6 * * *' }}
+          # Yalniz iki EK kosu sessiz; ana kosu, elle tetikleme ve taninmayan
+          # her durum seslidir (hata -> kirmizi -> mail).
+          KEEPALIVE_ALERT: ${{ github.event.schedule != '37 14 * * *' && github.event.schedule != '51 22 * * *' }}
         run: python3 .github/scripts/supabase-keepalive.py
 
       # GitHub PUBLIC repo'da scheduled workflow 60 gun repo COMMIT'i almazsa
